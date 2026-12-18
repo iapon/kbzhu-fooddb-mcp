@@ -1,0 +1,67 @@
+From 0dfe8e206b19cab0bd345d76716826559c5d3d12 Mon Sep 17 00:00:00 2001
+From: kbzhu-series agent <agent@localhost>
+Date: Fri, 18 Dec 2026 15:52:08 +0300
+Subject: [PATCH] ciqual: follow the 2026 anses site move to JSON assets and
+ hashed cms-files
+
+---
+ src/fooddb/fetchers/ciqual.py | 23 ++++++++++++++++-------
+ 1 file changed, 16 insertions(+), 7 deletions(-)
+
+diff --git a/src/fooddb/fetchers/ciqual.py b/src/fooddb/fetchers/ciqual.py
+index 47de607..4d7924a 100644
+--- a/src/fooddb/fetchers/ciqual.py
++++ b/src/fooddb/fetchers/ciqual.py
+@@ -11,12 +11,17 @@ from fooddb import ingest
+ from fooddb.fetchers import download
+ from fooddb.fetchers.xlsx import rows
+ 
+-PAGE = "https://ciqual.anses.fr/cms/en/node/20"
++# The site moved to an Angular app in 2026: the download page is a static JSON asset, and the
++# workbooks live under hashed assets/cms-files/ paths (the old /cms/en/node/20 page is 404).
++PAGE = "https://ciqual.anses.fr/assets/json/en/node/20.json"
++PAGE_FR = "https://ciqual.anses.fr/assets/json/fr/node/20.json"
++ORIGIN = "https://ciqual.anses.fr/"
+ FETCHER = "ciqual"
+ CODE = "1"  # the fetcher's code version: bump it when the records a file yields can change (#63)
+ LICENCE = "etalab-2.0"
+ ATTRIBUTION = "Anses. Ciqual French food composition table (https://ciqual.anses.fr). Licence Ouverte / Etalab 2.0."
+-RELEASE = re.compile(r"https?://[^\"'\s]*Table%20Ciqual%20\d{4}_ENG_(\d{4})_(\d{2})_(\d{2})\.xlsx")
++RELEASE = re.compile(r"assets/cms-files/[0-9a-f]+/Table_Ciqual_\d{4}_ENG_(\d{4})_(\d{2})_(\d{2})\.xlsx")
++RELEASE_FR = re.compile(r"assets/cms-files/[0-9a-f]+/Table_Ciqual_\d{4}_FR_(\d{4})_(\d{2})_(\d{2})\.xlsx")
+ 
+ # CIQUAL column (with "/" read as a space) → INFOODS tagname, as the table's own "INFOODS codes" sheet
+ # maps them. "Carbohydrate" is available carbohydrate (CHOAVL). "Fibres" is total dietary fibre (AOAC).
+@@ -79,12 +84,13 @@ def french_names(xlsx) -> dict[str, str]:
+             and (code := (row[c] or "").strip()) and (name := (row[n] or "").strip())}
+ 
+ 
+-def newest(page: str) -> tuple[str, datetime]:
+-    """The newest English Excel release linked from the download page, and its date."""
+-    found = {m.group(0): datetime(*map(int, m.groups()), tzinfo=UTC) for m in RELEASE.finditer(page)}
++def newest(page: str, pattern: re.Pattern[str] = RELEASE) -> tuple[str, datetime]:
++    """The newest Excel release linked from the download page's JSON, and its date."""
++    found = {m.group(0): datetime(*map(int, m.groups()), tzinfo=UTC) for m in pattern.finditer(page)}
+     if not found:
+         raise RuntimeError(f"ciqual: no release linked from {PAGE}; the page layout changed")
+-    return max(found.items(), key=lambda kv: kv[1])
++    path, at = max(found.items(), key=lambda kv: kv[1])
++    return ORIGIN + path, at
+ 
+ 
+ def fetch(force: bool = False) -> tuple[int, int] | None:
+@@ -94,7 +100,10 @@ def fetch(force: bool = False) -> tuple[int, int] | None:
+     ref = url.rsplit("/", 1)[1]
+     if not force and ingest.already_done(FETCHER, ref, code=CODE):
+         return None
++    fr_page = httpx.get(PAGE_FR, timeout=60, follow_redirects=True)
++    fr_page.raise_for_status()
++    fr_url, _ = newest(fr_page.text, RELEASE_FR)
+     with tempfile.TemporaryFile() as tmp, tempfile.TemporaryFile() as fr:
+         download(url, tmp)
+-        download(url.replace("_ENG_", "_FR_"), fr)  # the same release's French edition
++        download(fr_url, fr)  # the same release's French edition
+         return ingest.run(FETCHER, ref, records(tmp, observed_at, french_names(fr)), code=CODE)
+-- 
+2.54.0 (Apple Git-157)
+

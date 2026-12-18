@@ -1,0 +1,22 @@
+{
+  "elapsed_s": 167.6,
+  "status": 200,
+  "finish_reason": "stop",
+  "content": "{\"dish\":\"Борщ со сметаной и зеленью, с ржаным хлебом\",\"components\":[{\"name\":\"Борщ\",\"fooddb_id\":73119,\"fooddb_name\":\"Borscht\",\"grams\":300,\"kcal_100\":46.98,\"protein_100\":2.78,\"fat_100\":1.85,\"carbs_100\":4.27,\"source\":\"recipe:borscht\"},{\"name\":\"Сметана (лёгкая)\",\"fooddb_id\":6356,\"fooddb_name\":\"Sour cream, light\",\"grams\":30,\"kcal_100\":136.0,\"protein_100\":3.5,\"fat_100\":10.6,\"carbs_100\":7.1,\"source\":\"fdc:2705615\"},{\"name\":\"Ржаной хлеб\",\"fooddb_id\":15656,\"fooddb_name\":\"Rye bread\",\"grams\":60,\"kcal_100\":220.0,\"protein_100\":6.0,\"fat_100\":1.235,\"carbs_100\":43.04,\"source\":\"bls:B221000\"}],\"confidence\":\"medium\",\"notes\":\"Граммовки оценены визуально: миска борща ~300 г (serving_g recipe:borscht), сметана ~30 г, ломтик ржаного хлеба ~60 г. Зелень (укроп/петрушка) не учтена — калорийность пренебрежимо мала. КБЖУ на 100 г взяты из fooddb; сметана — light, жирность может отличаться.\"}",
+  "usage": {
+    "prompt_tokens": 11244,
+    "completion_tokens": 1120,
+    "total_tokens": 12364,
+    "prompt_tokens_details": {
+      "cached_tokens": 8127,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 244,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "model": "unsloth/Inkling-2-Mini-GGUF"
+}
