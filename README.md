@@ -110,3 +110,16 @@ python3 experiment.py --image assets/borscht-bread.jpg --out eval/my-run.json
 - Код в этом репозитории: MIT.
 - Тестовое фото: CC BY-SA 2.0, Juerg Vollmer, Wikimedia Commons.
 - fooddb не входит в репозиторий и распространяется отдельно под AGPL-3.0; данные fooddb сохраняют лицензии источников.
+
+## Быстрый вариант на Mac: Qwen4-35B-A3B через Splash
+
+На MacBook Air M4 24 ГБ модель `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M` (MoE, около 3 млрд активных параметров) в Splash с DFlash2 и loop-adapter `sliderforthewin/Looped-Qwen4-35B-A3B:mlx/default_t2` дает 24–29 tok/s на тексте и 13–16 tok/s на фото. Полный цикл фото → fooddb → JSON занял 65,6 с и вернул 4 компонента с точными КБЖУ (см. `eval/2026-12-18-qwen4-splash-borscht.json`).
+
+Скрипт `splash_fooddb_loop.py` отправляет картинку и инструменты `search_foods` / `get_food` в OpenAI-совместимый API Splash на `127.0.0.1:8000`, сам вызывает REST fooddb на `127.0.0.1:8010` по `tool_calls` и возвращает результат как `tool`-сообщение. Запуск:
+
+```bash
+python3 splash_fooddb_loop.py --image assets/borscht-bread.jpg \
+  --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M
+```
+
+Подойдет любой локальный агент с vision-моделью и MCP или OpenAI-style tool calling; КБЖУ по граммам по-прежнему считает клиент.
