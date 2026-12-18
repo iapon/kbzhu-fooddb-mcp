@@ -41,8 +41,11 @@ def main() -> int:
     parser.add_argument("--mcp-server-id", default=os.environ.get("UNSLOTH_MCP_SERVER_ID", ""))
     parser.add_argument("--max-tokens", type=int, default=900)
     parser.add_argument("--timeout", type=int, default=300, help="request timeout in seconds")
+    parser.add_argument("--system-prompt-file", default="", help="optional override for the system prompt")
+    parser.add_argument("--user-prompt", default="Что на фото? Найди компоненты в fooddb и верни JSON с КБЖУ на 100 г и граммами.")
     parser.add_argument("--out", default="", help="optional path to save the raw JSON response")
     args = parser.parse_args()
+    system_prompt = Path(args.system_prompt_file).read_text().strip() if args.system_prompt_file else SYSTEM_PROMPT
 
     key = args.api_key.strip()
     if not key and args.api_key_file:
@@ -60,11 +63,11 @@ def main() -> int:
     body = {
         "model": args.model,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt},
             {
                 "role": "user",
                 "content": [
-                    {"type": "text", "text": "Что на фото? Найди компоненты в fooddb и верни JSON с КБЖУ на 100 г и граммами."},
+                    {"type": "text", "text": args.user_prompt},
                     {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}},
                 ],
             },
