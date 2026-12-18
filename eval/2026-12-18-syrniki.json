@@ -1,0 +1,77 @@
+{
+  "elapsed_s": 204.8,
+  "usage": {
+    "prompt_tokens": 11273,
+    "completion_tokens": 1488,
+    "total_tokens": 12761,
+    "prompt_tokens_details": {
+      "cached_tokens": 9625,
+      "audio_tokens": 0
+    },
+    "completion_tokens_details": {
+      "reasoning_tokens": 426,
+      "audio_tokens": 0,
+      "accepted_prediction_tokens": 0,
+      "rejected_prediction_tokens": 0
+    }
+  },
+  "content": "{\"dish\":\"Творожники (творожные оладушки с изюмом)\",\"components\":[{\"name\":\"Творог\",\"fooddb_id\":8581,\"fooddb_name\":\"Cheese, cottage, NFS\",\"grams\":250,\"kcal_100\":82.0,\"protein_100\":11.0,\"fat_100\":2.3,\"carbs_100\":4.31,\"source\":\"fdc:2705747\"},{\"name\":\"Мука пшеничная\",\"fooddb_id\":24403,\"fooddb_name\":\"Wheat flour\",\"grams\":60,\"kcal_100\":343.3,\"protein_100\":9.7,\"fat_100\":1.55,\"carbs_100\":75.63,\"source\":\"frida:1301\"},{\"name\":\"Яйцо\",\"fooddb_id\":4200,\"fooddb_name\":\"Egg, whole, raw, fresh\",\"grams\":50,\"kcal_100\":143.0,\"protein_100\":12.6,\"fat_100\":9.51,\"carbs_100\":0.72,\"source\":\"fdc:171287\"},{\"name\":\"Изюм\",\"fooddb_id\":12046,\"fooddb_name\":\"Raisins\",\"grams\":30,\"kcal_100\":299.0,\"protein_100\":3.3,\"fat_100\":0.25,\"carbs_100\":79.3,\"source\":\"fdc:2709212\"}],\"confidence\":\"medium\",\"notes\":\"На фото ~10–12 оладушек с тёмными вкраплениями (изюм). Граммовки оценочные; точный состав рецепта не виден. КБЖУ на 100 г взяты из fooddb; carbs — CHOCDF.\"}",
+  "result": {
+    "dish": "Творожники (творожные оладушки с изюмом)",
+    "components": [
+      {
+        "name": "Творог",
+        "fooddb_id": 8581,
+        "fooddb_name": "Cheese, cottage, NFS",
+        "grams": 250,
+        "kcal_100": 82.0,
+        "protein_100": 11.0,
+        "fat_100": 2.3,
+        "carbs_100": 4.31,
+        "source": "fdc:2705747"
+      },
+      {
+        "name": "Мука пшеничная",
+        "fooddb_id": 24403,
+        "fooddb_name": "Wheat flour",
+        "grams": 60,
+        "kcal_100": 343.3,
+        "protein_100": 9.7,
+        "fat_100": 1.55,
+        "carbs_100": 75.63,
+        "source": "frida:1301"
+      },
+      {
+        "name": "Яйцо",
+        "fooddb_id": 4200,
+        "fooddb_name": "Egg, whole, raw, fresh",
+        "grams": 50,
+        "kcal_100": 143.0,
+        "protein_100": 12.6,
+        "fat_100": 9.51,
+        "carbs_100": 0.72,
+        "source": "fdc:171287"
+      },
+      {
+        "name": "Изюм",
+        "fooddb_id": 12046,
+        "fooddb_name": "Raisins",
+        "grams": 30,
+        "kcal_100": 299.0,
+        "protein_100": 3.3,
+        "fat_100": 0.25,
+        "carbs_100": 79.3,
+        "source": "fdc:2709212"
+      }
+    ],
+    "confidence": "medium",
+    "notes": "На фото ~10–12 оладушек с тёмными вкраплениями (изюм). Граммовки оценочные; точный состав рецепта не виден. КБЖУ на 100 г взяты из fooddb; carbs — CHOCDF."
+  },
+  "totals": {
+    "grams": 390.0,
+    "kcal": 572.18,
+    "protein": 40.61,
+    "fat": 11.51,
+    "carbs": 80.3
+  }
+}
