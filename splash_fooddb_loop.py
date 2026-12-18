@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Photo -> Splash Qwen4 vision + client-side fooddb tools -> JSON."""
+"""Optimized Splash Qwen4 + fooddb loop: compact output, optional batch lookup tool."""
 import argparse
 import base64
 import json
@@ -9,48 +9,58 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-SYSTEM_PROMPT = (
-    "Ты помощник дневника питания. Определи по фото блюдо и все видимые компоненты с примерной граммовкой "
-    "(основное блюдо, сметана, зелень, хлеб, добавки). Для каждого компонента вызови fooddb: "
-    "search_foods(q=..., limit=1), затем get_food(product_id=...), чтобы взять КБЖУ на 100 г. "
-    "Не выдумывай числа. Ответь ТОЛЬКО JSON без markdown: "
+TAIL = (
+    "Не выдумывай числа. Ответь ТОЛЬКО компактным валидным JSON в одну строку, без пробелов, переносов "
+    "и markdown, числа округляй до 2 знаков: "
     '{"dish":string,"components":[{"name":string,"fooddb_id":number|null,"fooddb_name":string,'
     '"grams":number,"kcal_100":number,"protein_100":number,"fat_100":number,"carbs_100":number,'
     '"source":string}],"confidence":"high|medium|low","notes":string}. '
     "source — records[0] из fooddb, например recipe:borscht."
 )
 
-TOOLS = [
-    {
-        "type": "function",
-        "function": {
-            "name": "search_foods",
-            "description": "Search foods and dishes by name in the local fooddb catalog. Returns product ids, names and record ids.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "q": {"type": "string", "description": "Food name to search for, e.g. borscht or sour cream"},
-                    "limit": {"type": "integer", "minimum": 1, "maximum": 10, "default": 1},
-                },
-                "required": ["q"],
+SYSTEM_NATIVE = (
+    "Ты помощник дневника питания. Определи по фото блюдо и все видимые компоненты с примерной граммовкой "
+    "(основное блюдо, сметана, зелень, хлеб, добавки). Для каждого компонента вызови search_foods(q=..., limit=1): "
+    "в ответе уже есть КБЖУ на 100 г и records, get_food не нужен. " + TAIL
+)
+SYSTEM_BATCH = (
+    "Ты помощник дневника питания. Определи по фото блюдо и все видимые компоненты с примерной граммовкой "
+    "(основное блюдо, сметана, зелень, хлеб, добавки). Вызови один раз lookup_foods(names=[...]) со списком "
+    "всех компонентов: инструмент вернёт КБЖУ на 100 г и records для каждого. " + TAIL
+)
+
+SEARCH_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "search_foods",
+        "description": "Search foods and dishes by name in the local fooddb catalog. Returns product ids, names, records and per-100g KBZHU.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "q": {"type": "string", "description": "Food name to search for, e.g. borscht or sour cream"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 10, "default": 1},
             },
+            "required": ["q"],
         },
     },
-    {
-        "type": "function",
-        "function": {
-            "name": "get_food",
-            "description": "Get a food product's per-100g KBZHU values (kcal, protein, fat, carbs) by product_id from search_foods.",
-            "parameters": {
-                "type": "object",
-                "properties": {"product_id": {"type": "integer"}},
-                "required": ["product_id"],
+}
+BATCH_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "lookup_foods",
+        "description": "Look up several foods at once in the local fooddb catalog. Returns product ids, names, records and per-100g KBZHU for each name.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "names": {"type": "array", "items": {"type": "string"}, "description": "Food names, e.g. [\"borscht\",\"sour cream\"]"},
             },
+            "required": ["names"],
         },
     },
-]
+}
 
 
 def fooddb_get(path, params=None):
@@ -76,7 +86,7 @@ def compact_product(item):
     return {
         "product_id": item.get("id"),
         "name": name.get("value"),
-        "records": (item.get("records") or [])[:3],
+        "records": (item.get("records") or [])[:2],
         "kcal_100": val("ENERC_KCAL"),
         "protein_100": val("PROCNT"),
         "fat_100": val("FAT"),
@@ -85,17 +95,25 @@ def compact_product(item):
     }
 
 
+def search_one(q):
+    limit = 1
+    data = fooddb_get("/v1/foods", {"q": q, "limit": limit})
+    items = [compact_product(x) for x in data.get("items", [])]
+    return items[0] if items else None
+
+
 def exec_tool(name, args):
     if name == "search_foods":
         q = str(args.get("q", "")).strip()
-        limit = int(args.get("limit") or 1)
-        data = fooddb_get("/v1/foods", {"q": q, "limit": max(1, min(limit, 10))})
-        items = [compact_product(x) for x in data.get("items", [])]
-        return {"items": items}
-    if name == "get_food":
-        pid = int(args["product_id"])
-        item = fooddb_get(f"/v1/foods/{pid}")
-        return compact_product(item)
+        return {"items": [x for x in [search_one(q)] if x]}
+    if name == "lookup_foods":
+        names = args.get("names") or []
+        if isinstance(names, str):
+            names = [names]
+        names = [str(n) for n in names]
+        with ThreadPoolExecutor(max_workers=max(1, len(names))) as pool:
+            results = list(pool.map(search_one, names))
+        return {"items": results}
     return {"error": f"unknown tool {name}"}
 
 
@@ -110,25 +128,27 @@ def chat(payload, timeout=180):
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode())
     except urllib.error.HTTPError as exc:
-        raise RuntimeError(f"HTTP {exc.code}: {exc.read().decode()[:1000]}") from None
+        raise RuntimeError(f"HTTP {exc.code}: {exc.read().decode()[:1200]}") from None
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--image", required=True)
+    ap.add_argument("--mode", choices=["native", "batch"], default="batch")
     ap.add_argument("--model", default="unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M")
-    ap.add_argument("--max-tokens", type=int, default=1500)
-    ap.add_argument("--max-rounds", type=int, default=8)
+    ap.add_argument("--max-tokens", type=int, default=1200)
+    ap.add_argument("--max-rounds", type=int, default=6)
     ap.add_argument("--reasoning", default="none")
     ap.add_argument("--out", default="")
-    ap.add_argument("--print-messages", action="store_true")
     args = ap.parse_args()
 
     img = Path(args.image)
     b64 = base64.b64encode(img.read_bytes()).decode()
     mime = mimetypes.guess_type(img.name)[0] or "image/jpeg"
+    system = SYSTEM_BATCH if args.mode == "batch" else SYSTEM_NATIVE
+    tools = [BATCH_TOOL] if args.mode == "batch" else [SEARCH_TOOL]
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": system},
         {
             "role": "user",
             "content": [
@@ -139,31 +159,41 @@ def main():
     ]
     started = time.time()
     usage = {"prompt_tokens": 0, "completion_tokens": 0}
+    rounds = []
     final_content = ""
     for rnd in range(args.max_rounds):
         payload = {
             "model": args.model,
             "messages": messages,
-            "tools": TOOLS,
+            "tools": tools,
             "tool_choice": "auto",
             "max_tokens": args.max_tokens,
             "temperature": 0.1,
             "reasoning_effort": args.reasoning,
             "stream": False,
         }
+        t0 = time.time()
         data = chat(payload)
+        dt = time.time() - t0
         u = data.get("usage") or {}
         for k in ("prompt_tokens", "completion_tokens"):
             usage[k] += int(u.get(k) or 0)
         msg = data["choices"][0]["message"]
         calls = msg.get("tool_calls") or []
         content = msg.get("content") or ""
-        print(f"round {rnd + 1}: {len(calls)} tool call(s), content={content[:120]!r}", file=sys.stderr)
+        rounds.append({
+            "round": rnd + 1,
+            "seconds": round(dt, 1),
+            "prompt_tokens": u.get("prompt_tokens"),
+            "completion_tokens": u.get("completion_tokens"),
+            "tool_calls": len(calls),
+            "content_chars": len(content),
+        })
+        print(f"round {rnd + 1}: {dt:.1f}s, {len(calls)} tool call(s), {u.get('completion_tokens')} out tokens, content={content[:80]!r}", file=sys.stderr)
         if not calls:
             final_content = content
             break
-        assistant = {"role": "assistant", "content": content or None, "tool_calls": calls}
-        messages.append(assistant)
+        messages.append({"role": "assistant", "content": content or None, "tool_calls": calls})
         for call in calls:
             fn = call.get("function") or {}
             name = fn.get("name")
@@ -174,11 +204,11 @@ def main():
                 tool_args = {"_raw": raw_args}
             print(f"  call {name} {tool_args}", file=sys.stderr)
             result = exec_tool(name, tool_args)
-            print(f"    result: {json.dumps(result, ensure_ascii=False)[:350]}", file=sys.stderr)
+            print(f"    result: {json.dumps(result, ensure_ascii=False)[:260]}", file=sys.stderr)
             messages.append({
                 "role": "tool",
                 "tool_call_id": call.get("id"),
-                "content": json.dumps(result, ensure_ascii=False),
+                "content": json.dumps(result, ensure_ascii=False, separators=(",", ":")),
             })
     elapsed = time.time() - started
     try:
@@ -202,16 +232,16 @@ def main():
         print(
             "TOTAL  {grams:.0f} g  {kcal:.1f} kcal  P {protein:.1f} g  F {fat:.1f} g  C {carbs:.1f} g".format(**totals)
         )
-    print(f"elapsed: {elapsed:.1f} s  usage: {usage}")
+    print(f"elapsed: {elapsed:.1f} s  usage: {usage}  final_chars: {len(final_content)}")
     if args.out:
         Path(args.out).write_text(
             json.dumps(
                 {
                     "elapsed_s": round(elapsed, 1),
                     "usage": usage,
+                    "rounds": rounds,
                     "content": final_content,
                     "result": result,
-                    "messages": messages if args.print_messages else None,
                 },
                 ensure_ascii=False,
                 indent=2,

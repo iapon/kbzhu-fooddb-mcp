@@ -1,60 +1,77 @@
 {
-  "elapsed_s": 65.6,
+  "elapsed_s": 31.5,
   "usage": {
-    "prompt_tokens": 4578,
-    "completion_tokens": 887
+    "prompt_tokens": 2132,
+    "completion_tokens": 432
   },
-  "content": "{\n  \"dish\": \"Борщ\",\n  \"components\": [\n    {\n      \"name\": \"Борщ\",\n      \"fooddb_id\": 73119,\n      \"fooddb_name\": \"Borscht\",\n      \"grams\": 300,\n      \"kcal_100\": 46.9803,\n      \"protein_100\": 2.78012,\n      \"fat_100\": 1.85024,\n      \"carbs_100\": 4.26566,\n      \"source\": \"recipe:borscht\"\n    },\n    {\n      \"name\": \"Сметана\",\n      \"fooddb_id\": 6356,\n      \"fooddb_name\": \"Sour cream, light\",\n      \"grams\": 20,\n      \"kcal_100\": 136.0,\n      \"protein_100\": 3.5,\n      \"fat_100\": 10.6,\n      \"carbs_100\": 7.1,\n      \"source\": \"fdc:2705615\"\n    },\n    {\n      \"name\": \"Укроп\",\n      \"fooddb_id\": 23754,\n      \"fooddb_name\": \"Dill, raw\",\n      \"grams\": 5,\n      \"kcal_100\": 48.0,\n      \"protein_100\": 3.5,\n      \"fat_100\": 1.1,\n      \"carbs_100\": 4.9,\n      \"source\": \"matvaretabellen:06.120\"\n    },\n    {\n      \"name\": \"Ржаной хлеб\",\n      \"fooddb_id\": 15656,\n      \"fooddb_name\": \"Rye bread\",\n      \"grams\": 30,\n      \"kcal_100\": 220.0,\n      \"protein_100\": 6.0,\n      \"fat_100\": 1.235,\n      \"carbs_100\": 43.04,\n      \"source\": \"bls:B221000\"\n    }\n  ],\n  \"confidence\": \"high\",\n  \"notes\": \"На фото порция борща в глубокой тарелке, украшенная сметаной и зеленью (похоже на укроп или петрушку), рядом кусок ржаного хлеба. Граммовка примерная.\"\n}",
+  "rounds": [
+    {
+      "round": 1,
+      "seconds": 9.3,
+      "prompt_tokens": 860,
+      "completion_tokens": 45,
+      "tool_calls": 1,
+      "content_chars": 0
+    },
+    {
+      "round": 2,
+      "seconds": 22.0,
+      "prompt_tokens": 1272,
+      "completion_tokens": 387,
+      "tool_calls": 0,
+      "content_chars": 827
+    }
+  ],
+  "content": "{\"dish\":\"Борщ со сметаной и хлебом\",\"components\":[{\"name\":\"borscht\",\"fooddb_id\":73119,\"fooddb_name\":\"Borscht\",\"grams\":300,\"kcal_100\":46.98,\"protein_100\":2.78,\"fat_100\":1.85,\"carbs_100\":4.27,\"source\":\"recipe:borscht\"},{\"name\":\"sour cream\",\"fooddb_id\":6356,\"fooddb_name\":\"Sour cream, light\",\"grams\":15,\"kcal_100\":136,\"protein_100\":3.5,\"fat_100\":10.6,\"carbs_100\":7.1,\"source\":\"fdc:2705615\"},{\"name\":\"dill\",\"fooddb_id\":23754,\"fooddb_name\":\"Dill, raw\",\"grams\":5,\"kcal_100\":48,\"protein_100\":3.5,\"fat_100\":1.1,\"carbs_100\":4.9,\"source\":\"matvaretabellen:06.120\"},{\"name\":\"rye bread\",\"fooddb_id\":15656,\"fooddb_name\":\"Rye bread\",\"grams\":40,\"kcal_100\":220,\"protein_100\":6,\"fat_100\":1.24,\"carbs_100\":43.04,\"source\":\"bls:B221000\"}],\"confidence\":\"high\",\"notes\":\"Порция борща около 300 г, сметана и зелень для украшения, кусок ржаного хлеба.\"}",
   "result": {
-    "dish": "Борщ",
+    "dish": "Борщ со сметаной и хлебом",
     "components": [
       {
-        "name": "Борщ",
+        "name": "borscht",
         "fooddb_id": 73119,
         "fooddb_name": "Borscht",
         "grams": 300,
-        "kcal_100": 46.9803,
-        "protein_100": 2.78012,
-        "fat_100": 1.85024,
-        "carbs_100": 4.26566,
+        "kcal_100": 46.98,
+        "protein_100": 2.78,
+        "fat_100": 1.85,
+        "carbs_100": 4.27,
         "source": "recipe:borscht"
       },
       {
-        "name": "Сметана",
+        "name": "sour cream",
         "fooddb_id": 6356,
         "fooddb_name": "Sour cream, light",
-        "grams": 20,
-        "kcal_100": 136.0,
+        "grams": 15,
+        "kcal_100": 136,
         "protein_100": 3.5,
         "fat_100": 10.6,
         "carbs_100": 7.1,
         "source": "fdc:2705615"
       },
       {
-        "name": "Укроп",
+        "name": "dill",
         "fooddb_id": 23754,
         "fooddb_name": "Dill, raw",
         "grams": 5,
-        "kcal_100": 48.0,
+        "kcal_100": 48,
         "protein_100": 3.5,
         "fat_100": 1.1,
         "carbs_100": 4.9,
         "source": "matvaretabellen:06.120"
       },
       {
-        "name": "Ржаной хлеб",
+        "name": "rye bread",
         "fooddb_id": 15656,
         "fooddb_name": "Rye bread",
-        "grams": 30,
-        "kcal_100": 220.0,
-        "protein_100": 6.0,
-        "fat_100": 1.235,
+        "grams": 40,
+        "kcal_100": 220,
+        "protein_100": 6,
+        "fat_100": 1.24,
         "carbs_100": 43.04,
         "source": "bls:B221000"
       }
     ],
     "confidence": "high",
-    "notes": "На фото порция борща в глубокой тарелке, украшенная сметаной и зеленью (похоже на укроп или петрушку), рядом кусок ржаного хлеба. Граммовка примерная."
-  },
-  "messages": null
+    "notes": "Порция борща около 300 г, сметана и зелень для украшения, кусок ржаного хлеба."
+  }
 }
