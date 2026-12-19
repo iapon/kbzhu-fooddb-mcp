@@ -8,15 +8,17 @@
  *   2) сжимает снимок до 768 px по длинной стороне (JPEG);
  *   3) отправляет фото локальному агенту (OpenAI-compatible /v1/chat/completions);
  *   4) разбирает и проверяет JSON, пересчитывает КБЖУ по граммам;
- *   5) сохраняет снимок в IndexedDB (`photos`) и создаёт записи дневника.
+ *   5) сохраняет снимок в IndexedDB (`photos`) и создаёт записи дневника;
+ *   6) ставит сжатый JPEG в очередь `photo_upload` для медиатеки дневника.
  *
  * Сырой ответ модели в дневник не попадает: сохраняются только проверенные
- * компоненты, граммы, посчитанные КБЖУ и сам снимок тарелки.
+ * компоненты, граммы, посчитанные КБЖУ и сам сжатый снимок тарелки.
  */
 
 export const PHOTO_SETTINGS_KEY = 'kbzhu-photo-model';
 export const MAX_SIDE = 768;
 export const JPEG_QUALITY = 0.82;
+export const MAX_PHOTO_UPLOAD_BYTES = 300 * 1024;
 
 export const PHOTO_SYSTEM_PROMPT =
   'Ты помощник дневника питания. Определи по фото блюдо и все видимые компоненты ' +
@@ -272,7 +274,9 @@ export function buildPhotoEntries(result, { date, meal, photoKey }) {
   }));
 }
 
-/* Сохраняем снимок в IndexedDB (`photos`) и записи через app.addEntry(). */
+/* Сохраняем снимок в IndexedDB (`photos`), записи через app.addEntry().
+ * photoKey становится client_uuid группы фото; его же использует очередь
+ * photo_upload, чтобы загрузить сжатый JPEG в медиатеку дневника. */
 export async function savePhotoResult({ result, photoBlob, date, meal, db, addEntry }) {
   if (!result?.components?.length) throw new Error('EMPTY_RESULT');
   const photoKey = `photo:${uuid()}`;
@@ -280,6 +284,46 @@ export async function savePhotoResult({ result, photoBlob, date, meal, db, addEn
   const entries = buildPhotoEntries(result, { date, meal, photoKey });
   for (const entry of entries) await addEntry(entry);
   return { photoKey, entries };
+}
+
+/* Форма для сценария POST /api/entries/photo: файл + ключ группы и метаданные. */
+export function buildPhotoUploadForm({ blob, photoKey, date, meal, dish }) {
+  if (!(blob instanceof Blob)) throw new Error('PHOTO_BLOB_REQUIRED');
+  if (blob.size > MAX_PHOTO_UPLOAD_BYTES) throw new Error('PHOTO_TOO_LARGE');
+  const form = new FormData();
+  const file = typeof File === 'function'
+    ? new File([blob], 'photo.jpg', { type: 'image/jpeg' })
+    : blob;
+  form.append('file', file, 'photo.jpg');
+  form.append('client_uuid', photoKey);
+  form.append('date', date);
+  form.append('meal', meal);
+  form.append('dish', dish || '');
+  return form;
+}
+
+/* Загрузка сжатого снимка в медиатеку дневника. */
+export async function uploadDiaryPhoto({ blob, photoKey, date, meal, dish }) {
+  const form = buildPhotoUploadForm({ blob, photoKey, date, meal, dish });
+  const resp = await fetch('/api/entries/photo', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+    body: form,
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || !data.ok) {
+    const err = new Error(data.error || `PHOTO_UPLOAD_${resp.status}`);
+    err.status = resp.status;
+    err.retryAfter = data.retry_after || 0;
+    throw err;
+  }
+  return { photoId: data.photo_id, photoUrl: data.photo_url };
+}
+
+/* Постановка задачи в существующую IndexedDB-очередь приложения. */
+export async function enqueuePhotoUpload({ db, photoKey, date, meal, dish }) {
+  await db.enqueue({ kind: 'photo_upload', payload: { photo_key: photoKey, date, meal, dish } });
 }
 
 /* Группировка строк приёма пищи по снимку: фото и сумма kcal идут рядом. */
