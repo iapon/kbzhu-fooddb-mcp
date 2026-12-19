@@ -39,8 +39,10 @@ export function deletePhoto(key) {
 - В профиле — карточку «Фото еды»: `photo.loadPhotoSettings()`,
   `photo.savePhotoSettings()`, `photo.checkPhotoConnection()`.
 - В форме добавления еды — вкладку «Фото»: `photo.resizePhoto(file)` (768 px
-  JPEG, ~130 КБ) → `photo.recognizePhoto()` → окно подтверждения с граммами →
-  `photo.savePhotoResult()` и `photo.enqueuePhotoUpload()`.
+  JPEG, ~130 КБ) → `photo.recognizePhoto({ ..., catalogFoods: photo.collectCatalogFoods(state.foods) })`
+  → окно подтверждения с граммами → `photo.savePhotoResult()` и
+  `photo.enqueuePhotoUpload()`. В `catalogFoods` попадают публичный каталог и
+  личные блюда из `state.foods`; агент проверяет их раньше fooddb.
 - В очереди `execTask` добавить `case 'photo_upload'`: взять blob из
   `db.getPhoto(photoKey)`, вызвать `photo.uploadDiaryPhoto(...)` и сохранить
   `photo_id` в `db.setMeta('photo_tmp:' + photoKey, photoId)`. В `entry_save`
@@ -52,6 +54,16 @@ export function deletePhoto(key) {
 - При удалении последней записи группы ставить задачу `photo_delete`:
   `POST /api/entries/photo/delete` удаляет строку `meal-photo` и файл из
   медиатеки (ссылки на файл перестают работать).
+
+## Личные блюда
+
+`collectCatalogFoods(foods)` сжимает `state.foods` до списка
+`{id, name, kcal_100, protein_100, fat_100, carb_100}` и передаёт его в
+`recognizePhoto` как `user_foods`. Агент возвращает совпадения с
+`records: ["user:<id>"]`; модель ставит `fooddb_id: null` и
+`source: "user:<id>"`; `validateGuess` считает такую строку сопоставленной, а
+`buildPhotoEntries` добавляет `food_id`, чтобы запись ссылалась на личный
+продукт каталога.
 
 ## Локальный агент
 

@@ -70,7 +70,9 @@ def splash_chat(payload: dict[str, Any]) -> dict[str, Any]:
         raise RuntimeError(f"Splash недоступен: {exc.reason}") from None
 
 
-def run_tool_loop(messages: list[dict[str, Any]]) -> tuple[str, dict[str, int]]:
+def run_tool_loop(
+    messages: list[dict[str, Any]], user_foods: list[dict[str, Any]] | None = None
+) -> tuple[str, dict[str, int]]:
     has_system = bool(messages) and messages[0].get("role") == "system"
     if not has_system:
         messages = [{"role": "system", "content": SYSTEM_PROMPT}, *messages]
@@ -103,7 +105,7 @@ def run_tool_loop(messages: list[dict[str, Any]]) -> tuple[str, dict[str, int]]:
                 args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
             except json.JSONDecodeError:
                 args = {"_raw": raw_args}
-            result = exec_tool(fn.get("name") or "", args)
+            result = exec_tool(fn.get("name") or "", args, user_foods or [])
             messages.append(
                 {
                     "role": "tool",
@@ -167,9 +169,12 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(messages, list) or not messages:
             self.send_json(400, {"error": {"message": "messages is required"}})
             return
+        user_foods = body.get("user_foods") or []
+        if not isinstance(user_foods, list):
+            user_foods = []
         started = time.time()
         try:
-            content, usage = run_tool_loop(messages)
+            content, usage = run_tool_loop(messages, user_foods)
         except RuntimeError as exc:
             self.send_json(502, {"error": {"message": str(exc)}})
             return

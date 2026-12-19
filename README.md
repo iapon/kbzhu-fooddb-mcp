@@ -44,14 +44,18 @@ curl http://127.0.0.1:8010/healthz
 curl -G http://127.0.0.1:8010/v1/foods --data-urlencode "q=борщ" -d limit=1
 ```
 
-Рецепты в fooddb собираются из ингредиентов и попадают в очередь ревью: пока значения не приняты, блюда не видно в поиске. Создайте ключ с правом `review`, примите слой `source=recipe` через `POST /v1/review/{id}` с `{"decision":"accept","by":"kbzhu-agent"}` и пересоберите снимок:
+В fooddb уже есть 219 рецептов (438 записей en/ru), их значения считаются из ингредиентов и ждут ревью: пока слой `source=recipe` не принят, блюда не видно в поиске. Принимать вручную не обязательно: в `scripts/accept_recipes.py` лежит скрипт, который принимает весь слой рецептов через review API и пересобирает снимок:
 
 ```bash
 cd fooddb
-make cli args='keys create --name review --scope review'
-# ... принять все observation_id из GET /v1/review?source=recipe&limit=1000
+make cli args='keys create --name kbzhu-install --scope review --rate-limit 6000'
+export FOODDB_REVIEW_KEY='...'
+python3 /path/to/kbzhu-fooddb-mcp/scripts/accept_recipes.py --url http://127.0.0.1:8010
 make cli args='run snapshot'
+make cli args='keys revoke kbzhu-install'
 ```
+
+Скрипт принимает только `source=recipe` (включая 4 записи с флагом `recipe-kcal-outside-band`). `--source all` сливает всю очередь, включая проверки брендов и этикеток, и подходит только для одноразового стенда.
 
 MCP доступен по `http://127.0.0.1:8010/mcp` (Streamable HTTP, без состояния). Для чтения ключ не нужен. Девять инструментов: `search_foods`, `get_food`, `get_product_by_barcode`, `get_record_product`, `health_report`, `review_queue`, `decide_review`, `split_product`, `read_label`.
 
@@ -91,7 +95,7 @@ python3 splash_agent_server.py --port 8001
 curl http://127.0.0.1:8001/health
 ```
 
-Клиентский код для PWA лежит в `client/photo.js`: сжатие фото до 768 px, запрос к агенту, разбор и проверка JSON, расчёт КБЖУ по граммам, сохранение снимка в IndexedDB (`photos`) и записей через существующий `addEntry`. Как подключить модуль к `app.js` и `db.js`, описано в `client/README.md`.
+Клиентский код для PWA лежит в `client/photo.js`: сжатие фото до 768 px, запрос к агенту, разбор и проверка JSON, расчёт КБЖУ по граммам, сохранение снимка в IndexedDB (`photos`) и записей через существующий `addEntry`. В запрос к агенту передаётся `user_foods`: компактный список локального каталога дневника (`collectCatalogFoods(state.foods)`), включая личные блюда пользователя. Агент проверяет этот список раньше fooddb и возвращает совпадения с `records: ["user:<id>"]` и `user_catalog: true`; для них модель ставит `fooddb_id: null`, а клиент при сохранении подставляет `food_id`. Как подключить модуль к `app.js` и `db.js`, описано в `client/README.md`.
 
 ## 4. Сжатый снимок и медиатека дневника
 
@@ -135,7 +139,8 @@ python3 experiment.py --image assets/borscht-bread.jpg --out eval/my-run.json
 ## Файлы
 
 - `splash_fooddb_loop.py` — CLI-цикл Splash + fooddb (batch и `--mode native`).
-- `splash_agent_server.py` — локальный OpenAI-совместимый агент для PWA на `:8001`.
+- `splash_agent_server.py` — локальный OpenAI-совместимый агент для PWA на `:8001` (поддерживает `user_foods`).
+- `scripts/accept_recipes.py` — автоматический приём слоя рецептов после установки fooddb.
 - `client/photo.js` — референсный клиентский модуль PWA (сжатие, агент, КБЖУ, очередь загрузки фото); `client/README.md` — как встроить.
 - `flows/entries-photo.md` — схема `meal-photo` и сценарий загрузки сжатого снимка в медиатеку.
 - `experiment.py` — вариант запроса для Unsloth Studio с серверным MCP.

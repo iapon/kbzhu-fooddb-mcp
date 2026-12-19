@@ -25,13 +25,16 @@ export const PHOTO_SYSTEM_PROMPT =
   'с примерной граммовкой (основное блюдо, сметана, зелень, хлеб, добавки). ' +
   'Вызови один раз lookup_foods(names=[...]) со списком всех компонентов: ' +
   'инструмент вернёт КБЖУ на 100 г и records для каждого. Не выдумывай числа. ' +
+  'Если среди результатов есть позиция с records[0], начинающимся с user: ' +
+  '(user_catalog: true), предпочитай её: это продукт из личного каталога пользователя. ' +
+  'Для такой позиции fooddb_id = null, fooddb_name = name, source = records[0]. ' +
   'Ответь ТОЛЬКО компактным валидным JSON в одну строку, без пробелов, переносов ' +
   'и markdown, числа округляй до 2 знаков: ' +
   '{"dish":string,"components":[{"name":string,"fooddb_id":number|null,' +
   '"fooddb_name":string,"grams":number,"kcal_100":number,"protein_100":number,' +
   '"fat_100":number,"carbs_100":number,"source":string}],' +
   '"confidence":"high|medium|low","notes":string}. ' +
-  'source — records[0] из fooddb, например recipe:borscht.';
+  'source — records[0] из результата, например recipe:borscht или user:food-id.';
 
 const USER_PROMPT =
   'Что на фото? Найди компоненты в fooddb и верни JSON с КБЖУ на 100 г и граммами.';
@@ -39,6 +42,30 @@ const USER_PROMPT =
 const DEFAULT_SETTINGS = { endpoint: '', token: '', model: 'Qwen4-35B-A3B' };
 
 const round1 = (n) => Math.round(Number(n) * 10) / 10;
+
+/* Компактный список локального каталога для агента: публичные продукты и
+ * личные блюда пользователя из IndexedDB `foods`. Агент проверяет его раньше
+ * fooddb, поэтому «Бабушкин борщ» из каталога выигрывает у общего рецепта. */
+export function collectCatalogFoods(foods, limit = 500) {
+  const out = [];
+  const seen = new Set();
+  for (const f of Array.isArray(foods) ? foods : []) {
+    const id = String(f?.id ?? '').trim();
+    const name = String(f?.name ?? '').trim();
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      name,
+      kcal_100: Number(f.kcal_100) || 0,
+      protein_100: Number(f.protein_100) || 0,
+      fat_100: Number(f.fat_100) || 0,
+      carb_100: Number(f.carb_100) || 0,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
 
 export function uuid() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
@@ -172,13 +199,15 @@ export function validateGuess(raw) {
       if (!finiteNonNegative(c[key])) errors.push(`component[${i}].${key}`);
     }
     if (errors.length) continue;
+    const source = String(c.source || '');
+    const isUserFood = source.startsWith('user:');
     const fooddbId = c.fooddb_id == null ? null : Number(c.fooddb_id);
-    const unmatched = !Number.isInteger(fooddbId) || fooddbId <= 0;
+    const unmatched = !isUserFood && (!Number.isInteger(fooddbId) || fooddbId <= 0);
     const row = {
       name,
-      fooddb_id: unmatched ? null : fooddbId,
+      fooddb_id: isUserFood ? null : (unmatched ? null : fooddbId),
       fooddb_name: String(c.fooddb_name || ''),
-      source: String(c.source || ''),
+      source,
       grams,
       kcal_100: Number(c.kcal_100),
       protein_100: Number(c.protein_100),
@@ -211,7 +240,7 @@ export function validateGuess(raw) {
 }
 
 /* Запрос к локальному агенту: фото + системный промпт, ответ — JSON модели. */
-export async function recognizePhoto({ dataUrl, settings, timeoutMs = 120000 }) {
+export async function recognizePhoto({ dataUrl, settings, timeoutMs = 120000, catalogFoods = [] }) {
   const base = normalizeBaseUrl(settings.endpoint);
   if (!base) throw new Error('ENDPOINT_EMPTY');
   const ctrl = new AbortController();
@@ -237,6 +266,7 @@ export async function recognizePhoto({ dataUrl, settings, timeoutMs = 120000 }) 
         max_tokens: 1200,
         reasoning_effort: 'none',
         stream: false,
+        user_foods: Array.isArray(catalogFoods) ? catalogFoods : [],
       }),
     });
     if (!resp.ok) {
@@ -269,6 +299,7 @@ export function buildPhotoEntries(result, { date, meal, photoKey }) {
     protein: c.protein,
     fat: c.fat,
     carb: c.carb,
+    ...(c.source.startsWith('user:') && c.source.length > 5 ? { food_id: c.source.slice(5) } : {}),
     photo_key: photoKey,
     dirty: true,
   }));

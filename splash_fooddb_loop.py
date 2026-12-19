@@ -13,12 +13,15 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 TAIL = (
-    "Не выдумывай числа. Ответь ТОЛЬКО компактным валидным JSON в одну строку, без пробелов, переносов "
+    "Не выдумывай числа. Если в результатах инструмента есть позиция с records[0], начинающимся с user: "
+    "(user_catalog: true), предпочитай её: это продукт из личного каталога пользователя. Для такой позиции "
+    "fooddb_id = null, fooddb_name = name, source = records[0]. "
+    "Ответь ТОЛЬКО компактным валидным JSON в одну строку, без пробелов, переносов "
     "и markdown, числа округляй до 2 знаков: "
     '{"dish":string,"components":[{"name":string,"fooddb_id":number|null,"fooddb_name":string,'
     '"grams":number,"kcal_100":number,"protein_100":number,"fat_100":number,"carbs_100":number,'
     '"source":string}],"confidence":"high|medium|low","notes":string}. '
-    "source — records[0] из fooddb, например recipe:borscht."
+    "source — records[0] из результата, например recipe:borscht или user:food-id."
 )
 
 SYSTEM_NATIVE = (
@@ -102,18 +105,88 @@ def search_one(q):
     return items[0] if items else None
 
 
-def exec_tool(name, args):
+def norm_name(value):
+    text = str(value or "").lower().replace("ё", "е").strip()
+    return " ".join(text.split())
+
+
+def compact_user_food(food):
+    if not isinstance(food, dict):
+        return None
+    fid = str(food.get("id") or "").strip()
+    name = str(food.get("name") or "").strip()
+    if not fid or not name:
+        return None
+    def num(key):
+        try:
+            return float(food.get(key) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+    return {
+        "product_id": None,
+        "user_id": fid,
+        "name": name,
+        "records": [f"user:{fid}"],
+        "kcal_100": num("kcal_100"),
+        "protein_100": num("protein_100"),
+        "fat_100": num("fat_100"),
+        "carbs_100": num("carb_100"),
+        "serving_g": None,
+        "user_catalog": True,
+    }
+
+
+def match_user_foods(query, user_foods, limit=3):
+    q = norm_name(query)
+    if not q or not user_foods:
+        return []
+    scored = []
+    for raw in user_foods:
+        item = compact_user_food(raw)
+        if not item:
+            continue
+        name = norm_name(item["name"])
+        if q == name:
+            score = 0
+        elif q in name or name in q:
+            score = 1
+        else:
+            continue
+        scored.append((score, len(name), item["user_id"], item))
+    scored.sort(key=lambda x: (x[0], x[1], x[2]))
+    seen = set()
+    out = []
+    for _, _, uid, item in scored:
+        if uid in seen:
+            continue
+        seen.add(uid)
+        out.append(item)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def lookup_items(q, user_foods=None):
+    items = match_user_foods(q, user_foods or [])
+    food = search_one(q)
+    if food:
+        items.append(food)
+    return items
+
+
+def exec_tool(name, args, user_foods=None):
     if name == "search_foods":
         q = str(args.get("q", "")).strip()
-        return {"items": [x for x in [search_one(q)] if x]}
+        return {"items": lookup_items(q, user_foods)}
     if name == "lookup_foods":
         names = args.get("names") or []
         if isinstance(names, str):
             names = [names]
         names = [str(n) for n in names]
         with ThreadPoolExecutor(max_workers=max(1, len(names))) as pool:
-            results = list(pool.map(search_one, names))
-        return {"items": results}
+            results = list(pool.map(lambda q: lookup_items(q, user_foods), names))
+        flat = [item for group in results for item in group]
+        return {"items": flat}
     return {"error": f"unknown tool {name}"}
 
 
@@ -139,8 +212,12 @@ def main():
     ap.add_argument("--max-tokens", type=int, default=1200)
     ap.add_argument("--max-rounds", type=int, default=6)
     ap.add_argument("--reasoning", default="none")
+    ap.add_argument("--user-foods", default="")
     ap.add_argument("--out", default="")
     args = ap.parse_args()
+    user_foods = []
+    if args.user_foods:
+        user_foods = json.loads(Path(args.user_foods).read_text())
 
     img = Path(args.image)
     b64 = base64.b64encode(img.read_bytes()).decode()
@@ -203,7 +280,7 @@ def main():
             except json.JSONDecodeError:
                 tool_args = {"_raw": raw_args}
             print(f"  call {name} {tool_args}", file=sys.stderr)
-            result = exec_tool(name, tool_args)
+            result = exec_tool(name, tool_args, user_foods)
             print(f"    result: {json.dumps(result, ensure_ascii=False)[:260]}", file=sys.stderr)
             messages.append({
                 "role": "tool",
