@@ -1,0 +1,44 @@
+{
+  "elapsed_s": 28.9,
+  "usage": {
+    "prompt_tokens": 2311,
+    "completion_tokens": 173
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "seconds": 16.1,
+      "prompt_tokens": 908,
+      "completion_tokens": 49,
+      "tool_calls": 1,
+      "content_chars": 0
+    },
+    {
+      "round": 2,
+      "seconds": 12.6,
+      "prompt_tokens": 1403,
+      "completion_tokens": 124,
+      "tool_calls": 0,
+      "content_chars": 297
+    }
+  ],
+  "content": "{\"dish\":\"Сырники\",\"components\":[{\"name\":\"Syrniki\",\"fooddb_id\":73273,\"fooddb_name\":\"Syrniki\",\"grams\":350,\"kcal_100\":241.11,\"protein_100\":16.21,\"fat_100\":11.19,\"carbs_100\":17.81,\"source\":\"recipe:syrniki\"}],\"confidence\":\"high\",\"notes\":\"На фото тарелка жареных сырников. Соусы и добавки отсутствуют.\"}",
+  "result": {
+    "dish": "Сырники",
+    "components": [
+      {
+        "name": "Syrniki",
+        "fooddb_id": 73273,
+        "fooddb_name": "Syrniki",
+        "grams": 350,
+        "kcal_100": 241.11,
+        "protein_100": 16.21,
+        "fat_100": 11.19,
+        "carbs_100": 17.81,
+        "source": "recipe:syrniki"
+      }
+    ],
+    "confidence": "high",
+    "notes": "На фото тарелка жареных сырников. Соусы и добавки отсутствуют."
+  }
+}

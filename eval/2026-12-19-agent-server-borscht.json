@@ -1,0 +1,24 @@
+{
+  "elapsed_s": 36.1,
+  "result": {
+    "id": "chatcmpl-kbzhu-1797643159295",
+    "object": "chat.completion",
+    "created": 1797643159,
+    "model": "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M",
+    "choices": [
+      {
+        "index": 0,
+        "message": {
+          "role": "assistant",
+          "content": "{\"dish\":\"Борщ со сметаной и хлебом\",\"components\":[{\"name\":\"Борщ\",\"fooddb_id\":73119,\"fooddb_name\":\"Borscht\",\"grams\":300,\"kcal_100\":46.98,\"protein_100\":2.78,\"fat_100\":1.85,\"carbs_100\":4.27,\"source\":\"recipe:borscht\"},{\"name\":\"Сметана\",\"fooddb_id\":6356,\"fooddb_name\":\"Sour cream, light\",\"grams\":15,\"kcal_100\":136,\"protein_100\":3.5,\"fat_100\":10.6,\"carbs_100\":7.1,\"source\":\"fdc:2705615\"},{\"name\":\"Ржаной хлеб\",\"fooddb_id\":15656,\"fooddb_name\":\"Rye bread\",\"grams\":30,\"kcal_100\":220,\"protein_100\":6,\"fat_100\":1.24,\"carbs_100\":43.04,\"source\":\"bls:B221000\"},{\"name\":\"Петрушка\",\"fooddb_id\":12630,\"fooddb_name\":\"Parsley, raw\",\"grams\":5,\"kcal_100\":36,\"protein_100\":2.97,\"fat_100\":0.79,\"carbs_100\":6.33,\"source\":\"fdc:2709796\"}],\"confidence\":\"high\",\"notes\":\"Порция борща около 300 г, сметана и зелень как топпинг, хлеб — один ломтик.\"}"
+        },
+        "finish_reason": "stop"
+      }
+    ],
+    "usage": {
+      "prompt_tokens": 3519,
+      "completion_tokens": 438,
+      "total_tokens": 3957
+    }
+  }
+}

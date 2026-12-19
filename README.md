@@ -5,18 +5,19 @@
 Цепочка эксперимента:
 
 ```
-фото → Unsloth Studio (OpenAI-совместимый API) → MCP fooddb → JSON с граммами и КБЖУ на 100 г
+фото → HTTPS-туннель → локальный агент (Splash Qwen4 + fooddb или Unsloth Studio + MCP)
                                                                   ↓
-                                         клиент умножает на граммы и показывает итог
+                         JSON с граммами и КБЖУ на 100 г → клиент считает КБЖУ по порции
 ```
 
-Модель не придумывает калории: она находит блюдо и продукты в [fooddb](https://github.com/eait-fit/fooddb) через MCP, а КБЖУ на 100 г берутся из проверенных записей.
+Модель не придумывает калории: она находит блюдо и продукты в [fooddb](https://github.com/eait-fit/fooddb) через MCP или OpenAI-style tool calling, а КБЖУ на 100 г берутся из проверенных записей. Клиент умножает их на граммы, а сжатый снимок тарелки сохраняет в IndexedDB рядом с записью (`client/photo.js`).
 
 ## Что нужно
 
 - macOS, Linux или Windows с Docker и Docker Compose v2 (на маке подойдёт Colima).
-- [Unsloth Studio](https://unsloth.ai) с vision-моделью, умеющей вызывать инструменты. В статье использована уже скачанная `unsloth/Inkling-2-Mini-GGUF` (UD-IQ3_XXS).
-- Python 3.9+ только для `experiment.py` (стандартная библиотека, зависимостей нет).
+- Python 3.9+ для `splash_fooddb_loop.py` и `splash_agent_server.py` (стандартная библиотека, зависимостей нет).
+- Splash с моделью `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M`, `mmproj-BF16.gguf`, драфтером `incoai/Qwen4-35B-A3B-DFlash2` и loop-adapter `sliderforthewin/Looped-Qwen4-35B-A3B:mlx/default_t2` (основной вариант из статьи).
+- Или Unsloth Studio с vision-моделью и MCP-коннектором, если он у вас уже установлен. Пример запроса к нему лежит в `experiment.py`.
 
 ## 1. Установить fooddb
 
@@ -28,7 +29,7 @@ printf '\nFOODDB__DEPLOY__BIND=127.0.0.1\nFOODDB__DEPLOY__PORT=8010\n' >> deploy
 make install
 ```
 
-Если на момент чтения в `ciqual.py` ещё старый адрес и `/healthz` возвращает 503, примените патч из `patches/fooddb-ciqual-2026.patch` и пересоберите контейнеры:
+На момент статьи сайт ANSES переехал, и фетчер `ciqual.py` получал 404. Если `/healthz` возвращает 503 из-за CIQUAL, примените патч из `patches/fooddb-ciqual-2026.patch` и пересоберите контейнеры:
 
 ```bash
 git apply /path/to/kbzhu-fooddb-mcp/patches/fooddb-ciqual-2026.patch
@@ -52,74 +53,82 @@ make cli args='keys create --name review --scope review'
 make cli args='run snapshot'
 ```
 
-## 2. Настроить Unsloth Studio
+MCP доступен по `http://127.0.0.1:8010/mcp` (Streamable HTTP, без состояния). Для чтения ключ не нужен. Девять инструментов: `search_foods`, `get_food`, `get_product_by_barcode`, `get_record_product`, `health_report`, `review_queue`, `decide_review`, `split_product`, `read_label`.
 
-1. Загрузите `unsloth/Inkling-2-Mini-GGUF` (UD-IQ3_XXS) в Unsloth Studio. Для фото и вызовов инструментов понадобится контекст не меньше 16 384 токенов.
-2. В **Settings → Connectors → Custom connector** добавьте HTTP MCP-сервер:
-   - URL: `http://127.0.0.1:8010/mcp`
-   - OAuth: выключен
-   - токен для локального чтения не нужен
-   Нажмите **Test connection**: должно прийти `tool_count: 9`.
-3. В **Settings → API** создайте API-ключ. Для серверного цикла MCP нужен ключ с полным доступом (ключ `inference` отключает инструменты).
-4. Сохраните ID MCP-сервера из списка коннекторов: он понадобится в `UNSLOTH_MCP_SERVER_ID`.
+## 2. Запустить Splash и проверить цикл
 
-Загрузка модели через API (альтернатива интерфейсу):
+В приложении Splash выберите модель, включите loop-adapter `default_t2` и запустите OpenAI-совместимый сервер на `127.0.0.1:8000`:
 
 ```bash
-curl -X POST http://127.0.0.1:8888/api/inference/load \
-  -H "Authorization: Bearer $UNSLOTH_API_KEY" \
-  -H 'Content-Type: application/json' \
-  -d '{"model_path":"unsloth/Inkling-2-Mini-GGUF","gguf_variant":"UD-IQ3_XXS","max_seq_length":16384,"cache_type_kv":"q4_0"}'
+curl http://127.0.0.1:8000/v1/models
 ```
 
-## 3. Повторить эксперимент
+Оптимизированный цикл (один batch-вызов `lookup_foods`, компактный JSON, `reasoning_effort: "none"`):
 
 ```bash
-export UNSLOTH_API_KEY='sk-unsloth-...'
-export UNSLOTH_MCP_SERVER_ID='7d0d9514aa8540e6'
+python3 splash_fooddb_loop.py --image assets/borscht-bread.jpg \
+  --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M --out eval/my-run.json
+```
+
+У нас на MacBook Air M4 24 ГБ вышло **31,5 с**, 2132 входных и 432 выходных токена: 4 компонента (борщ 300 г, сметана 15 г, укроп 5 г, ржаной хлеб 40 г), итог 251,7 ккал. Сырой прогон лежит в `eval/2026-12-18-qwen4-splash-borscht.json`.
+
+Вариант `--mode native` даёт модели `search_foods` и делает четыре поиска за раунд: **39,0 с**, 4 компонента (`eval/2026-12-18-qwen4-splash-borscht-native.json`). Первый цикл с `get_food` на каждый компонент занимал **65,6 с** и дал 236,5 ккал (`eval/2026-12-18-qwen4-splash-borscht-first.json`). На фото сырников Splash Qwen4 выбрал готовый рецепт `recipe:syrniki` 350 г: **28,9 с**, 843,9 ккал (`eval/2026-12-19-qwen4-splash-syrniki.json`).
+
+`search_foods` уже возвращает КБЖУ на 100 г, поэтому `get_food` в этом сценарии не нужен.
+
+## 3. Локальный агент для PWA
+
+Splash умеет клиентский tool calling, но не серверный MCP. Чтобы PWA ходила на один адрес, рядом лежит `splash_agent_server.py`:
+
+```bash
+python3 splash_agent_server.py --port 8001
+# опционально: --token "$AGENT_TOKEN", --mode native
+```
+
+Он поднимает `POST /v1/chat/completions` на `127.0.0.1:8001`, сам выполняет цикл `lookup_foods` → fooddb → Splash и возвращает готовый JSON в `choices[0].message.content`. На `:8001` направляется HTTPS-туннель (CloudPub, Tuna или доверенный свой). Проверка:
+
+```bash
+curl http://127.0.0.1:8001/health
+```
+
+Клиентский код для PWA лежит в `client/photo.js`: сжатие фото до 768 px, запрос к агенту, разбор и проверка JSON, расчёт КБЖУ по граммам, сохранение снимка в IndexedDB (`photos`) и записей через существующий `addEntry`. Как подключить модуль к `app.js` и `db.js`, описано в `client/README.md`.
+
+## 4. Вариант на Unsloth Studio
+
+Если Unsloth Studio уже установлен, можно использовать его:
+
+1. Загрузите vision-модель с поддержкой инструментов; для фото и цепочки вызовов инструментов нужен контекст не меньше 16 384 токенов.
+2. В **Settings → Connectors → Custom connector** добавьте HTTP MCP-сервер `FoodDB` с URL `http://127.0.0.1:8010/mcp` и выключенным OAuth. После **Test connection** должно прийти `tool_count: 9`.
+3. В **Settings → API** создайте ключ с полным доступом (ключ `inference` отключает инструменты) и сохраните ID MCP-сервера.
+4. Запустите пример:
+
+```bash
+export UNSLOTH_API_KEY='...'
+export UNSLOTH_MCP_SERVER_ID='...'
 python3 experiment.py --image assets/borscht-bread.jpg --out eval/my-run.json
 ```
 
-Скрипт отправляет фото в Unsloth, включает MCP-инструменты fooddb и печатает разбивку по компонентам и итог. Ключ читается из переменной окружения и никуда не выводится.
-
-### Что получилось у нас
-
-- Модель: `unsloth/Inkling-2-Mini-GGUF` (UD-IQ3_XXS), контекст 16 384.
-- Ответ на фото борща с хлебом: 167,6 с, 11 244 входных и 1 120 выходных токенов, 3 вызова `search_foods` и 3 вызова `get_food`.
-- Компоненты: борщ 300 г (46,98 ккал/100 г), сметана лёгкая 30 г (136 ккал/100 г), ржаной хлеб 60 г (220 ккал/100 г).
-- Итог на клиенте: **313,7 ккал**, белки 13,0 г, жиры 9,5 г, углеводы 40,8 г.
-- На контексте 8 192 токенов модель находила продукты, но ответы `get_food` уже не помещались в окно: она вернула `null` и `confidence: low`. Это воспроизводимая находка, а не баг парсера.
-
-Полный ответ модели и статистика лежат в `eval/2026-12-18-borscht.json`. Второй прогон того же фото дал 300,1 ккал (сметана 20 г вместо 30), а фото сырников модель разложила на творог, муку, яйцо и изюм: 572,2 ккал за 205 с, результат в `eval/2026-12-18-syrniki.json`.
+В запросе нужны `mcp_enabled: true`, `mcp_server_ids`, `enable_tools: false` и `reasoning_effort: "none"`. Пример прогона на `Inkling-2-Mini-GGUF` лежит в `eval/2026-12-18-borscht.json` (313,7 ккал, 3 компонента).
 
 ## Ограничения
 
-- Это эксперимент для статьи, а не готовый медицинский сервис. Оценка граммов по фото остаётся приблизительной, особенно для составных блюд, соусов и скрытых масел.
-- Модель может выбрать близкий продукт из fooddb (например, сметану другой жирности) или не найти редкое блюдо. В интерфейсе нужна правка граммов и понятное сообщение о низкой уверенности.
-- Скорость зависит от железа и размера контекста. Для продакшена стоит подобрать модель полегче и/или уменьшить изображение перед отправкой.
+- Оценка граммов по фото остаётся приблизительной, особенно для составных блюд, соусов и скрытых масел.
+- Модель может выбрать близкий продукт из fooddb (например, сметану другой жирности) или не найти редкое блюдо. В интерфейсе нужны правка граммов и понятное сообщение о низкой уверенности.
+- Скорость зависит от железа и модели: на нашем MacBook Air M4 (24 ГБ) ответы Splash Qwen4 занимают 29–66 секунд.
+- Фото тарелки в `client/photo.js` хранится локально в IndexedDB и пока не синхронизируется между устройствами.
 
 ## Файлы
 
-- `experiment.py` — запрос с фото, разбор JSON и расчёт итога.
-- `eval/2026-12-18-borscht.json` — результат первого прогона.
-- `patches/fooddb-ciqual-2026.patch` — патч загрузчика CIQUAL для fooddb на момент статьи.
-- `assets/borscht-bread.jpg` — тестовое фото, автор Juerg Vollmer, CC BY-SA 2.0, через Wikimedia Commons (см. `PHOTOS.md`).
+- `splash_fooddb_loop.py` — CLI-цикл Splash + fooddb (batch и `--mode native`).
+- `splash_agent_server.py` — локальный OpenAI-совместимый агент для PWA на `:8001`.
+- `client/photo.js` — референсный клиентский модуль PWA; `client/README.md` — как встроить.
+- `experiment.py` — вариант запроса для Unsloth Studio с серверным MCP.
+- `patches/fooddb-ciqual-2026.patch` — патч загрузчика CIQUAL.
+- `eval/` — сырые прогоны и их описание.
+- `assets/borscht-bread.jpg`, `assets/syrniki.jpg` — тестовые фото (см. `PHOTOS.md`).
 
 ## Лицензии
 
 - Код в этом репозитории: MIT.
-- Тестовое фото: CC BY-SA 2.0, Juerg Vollmer, Wikimedia Commons.
+- Тестовые фото: Wikimedia Commons, атрибуция в `PHOTOS.md`.
 - fooddb не входит в репозиторий и распространяется отдельно под AGPL-3.0; данные fooddb сохраняют лицензии источников.
-
-## Быстрый вариант на Mac: Qwen4-35B-A3B через Splash
-
-На MacBook Air M4 24 ГБ модель `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M` (MoE, около 3 млрд активных параметров) в Splash с DFlash2 и loop-adapter `sliderforthewin/Looped-Qwen4-35B-A3B:mlx/default_t2` дает 24–29 tok/s на тексте и 13–16 tok/s на фото. Оптимизированный цикл фото → fooddb → JSON занимает 31,5 с: один batch-вызов `lookup_foods(names=[...])`, компактный JSON и 4 компонента с точными КБЖУ (см. `eval/2026-12-18-qwen4-splash-borscht.json`). Вариант без batch-обёртки (`--mode native`, 4 параллельных `search_foods`) занимает 39,0 с.
-
-Скрипт `splash_fooddb_loop.py` отправляет картинку и инструменты `search_foods` / `get_food` в OpenAI-совместимый API Splash на `127.0.0.1:8000`, сам вызывает REST fooddb на `127.0.0.1:8010` по `tool_calls` и возвращает результат как `tool`-сообщение. Запуск:
-
-```bash
-python3 splash_fooddb_loop.py --image assets/borscht-bread.jpg \
-  --model unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M
-```
-
-Подойдет любой локальный агент с vision-моделью и MCP или OpenAI-style tool calling; КБЖУ по граммам по-прежнему считает клиент.

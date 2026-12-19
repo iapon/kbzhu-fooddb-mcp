@@ -1,0 +1,77 @@
+{
+  "elapsed_s": 39.0,
+  "usage": {
+    "prompt_tokens": 2308,
+    "completion_tokens": 535
+  },
+  "rounds": [
+    {
+      "round": 1,
+      "seconds": 16.0,
+      "prompt_tokens": 878,
+      "completion_tokens": 155,
+      "tool_calls": 4,
+      "content_chars": 0
+    },
+    {
+      "round": 2,
+      "seconds": 22.8,
+      "prompt_tokens": 1430,
+      "completion_tokens": 380,
+      "tool_calls": 0,
+      "content_chars": 796
+    }
+  ],
+  "content": "{\"dish\":\"Борщ\",\"components\":[{\"name\":\"Борщ\",\"fooddb_id\":73119,\"fooddb_name\":\"Borscht\",\"grams\":300,\"kcal_100\":46.98,\"protein_100\":2.78,\"fat_100\":1.85,\"carbs_100\":4.27,\"source\":\"recipe:borscht\"},{\"name\":\"Сметана\",\"fooddb_id\":6356,\"fooddb_name\":\"Sour cream, light\",\"grams\":15,\"kcal_100\":136,\"protein_100\":3.5,\"fat_100\":10.6,\"carbs_100\":7.1,\"source\":\"fdc:2705615\"},{\"name\":\"Укроп\",\"fooddb_id\":23754,\"fooddb_name\":\"Dill, raw\",\"grams\":2,\"kcal_100\":48,\"protein_100\":3.5,\"fat_100\":1.1,\"carbs_100\":4.9,\"source\":\"matvaretabellen:06.120\"},{\"name\":\"Ржаной хлеб\",\"fooddb_id\":15656,\"fooddb_name\":\"Rye bread\",\"grams\":30,\"kcal_100\":220,\"protein_100\":6,\"fat_100\":1.24,\"carbs_100\":43.04,\"source\":\"bls:B221000\"}],\"confidence\":\"high\",\"notes\":\"На фото тарелка борща со сметаной и зеленью, рядом кусок ржаного хлеба.\"}",
+  "result": {
+    "dish": "Борщ",
+    "components": [
+      {
+        "name": "Борщ",
+        "fooddb_id": 73119,
+        "fooddb_name": "Borscht",
+        "grams": 300,
+        "kcal_100": 46.98,
+        "protein_100": 2.78,
+        "fat_100": 1.85,
+        "carbs_100": 4.27,
+        "source": "recipe:borscht"
+      },
+      {
+        "name": "Сметана",
+        "fooddb_id": 6356,
+        "fooddb_name": "Sour cream, light",
+        "grams": 15,
+        "kcal_100": 136,
+        "protein_100": 3.5,
+        "fat_100": 10.6,
+        "carbs_100": 7.1,
+        "source": "fdc:2705615"
+      },
+      {
+        "name": "Укроп",
+        "fooddb_id": 23754,
+        "fooddb_name": "Dill, raw",
+        "grams": 2,
+        "kcal_100": 48,
+        "protein_100": 3.5,
+        "fat_100": 1.1,
+        "carbs_100": 4.9,
+        "source": "matvaretabellen:06.120"
+      },
+      {
+        "name": "Ржаной хлеб",
+        "fooddb_id": 15656,
+        "fooddb_name": "Rye bread",
+        "grams": 30,
+        "kcal_100": 220,
+        "protein_100": 6,
+        "fat_100": 1.24,
+        "carbs_100": 43.04,
+        "source": "bls:B221000"
+      }
+    ],
+    "confidence": "high",
+    "notes": "На фото тарелка борща со сметаной и зеленью, рядом кусок ржаного хлеба."
+  }
+}
